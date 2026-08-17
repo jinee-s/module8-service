@@ -4,7 +4,12 @@ import time
 import psycopg2
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
-from prometheus_client import Counter, generate_latest, CONTENT_TYPE_LATEST
+from prometheus_client import (
+    Counter,
+    Histogram,
+    generate_latest,
+    CONTENT_TYPE_LATEST,
+)
 
 app = FastAPI()
 
@@ -13,6 +18,16 @@ START_TIME = time.time()
 REQUEST_COUNT = Counter(
     "http_requests_total",
     "Total HTTP requests"
+)
+
+REQUEST_DURATION = Histogram(
+    "http_request_duration_seconds",
+    "HTTP request duration in seconds"
+)
+
+ROOT_REQUEST_COUNT = Counter(
+    "root_requests_total",
+    "Total requests to the root endpoint"
 )
 
 
@@ -26,7 +41,14 @@ def get_database_connection():
 @app.middleware("http")
 async def count_requests(request, call_next):
     REQUEST_COUNT.inc()
-    return await call_next(request)
+
+    start_time = time.time()
+
+    response = await call_next(request)
+
+    REQUEST_DURATION.observe(time.time() - start_time)
+
+    return response
 
 
 @app.get("/live")
@@ -49,7 +71,7 @@ async def ready():
 
         checks["database"] = "connected"
 
-    except Exception as exc:
+    except Exception:
         checks["database"] = "disconnected"
         ready_status = False
 
@@ -76,6 +98,8 @@ async def metrics():
 
 @app.get("/")
 async def root():
+    ROOT_REQUEST_COUNT.inc()
+
     return {
         "service": "module8-service",
         "status": "running"
