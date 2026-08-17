@@ -55,7 +55,7 @@ async def ready():
 
     checks["uptime_seconds"] = int(time.time() - START_TIME)
 
-    status_code = 503
+    status_code = 200 if ready_status else 503
 
     return JSONResponse(
         status_code=status_code,
